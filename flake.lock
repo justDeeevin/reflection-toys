@@ -1,0 +1,29 @@
+{
+  "nodes": {
+    "root": {
+      "inputs": {
+        "tack-resolve": "tack-resolve"
+      }
+    },
+    "tack-resolve": {
+      "flake": false,
+      "locked": {
+        "dir": ".tack/default.nix",
+        "lastModified": 1796864130,
+        "narHash": "sha256-dxoyn56hF0karF5GHImcaacMRMTEgOBUMczB423ih1U=",
+        "owner": "manic-systems",
+        "repo": "tack",
+        "rev": "9402a3b42d9638ab71c08a074e4755730ecb7a61",
+        "type": "github"
+      },
+      "original": {
+        "dir": ".tack/default.nix",
+        "owner": "manic-systems",
+        "repo": "tack",
+        "type": "github"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}
