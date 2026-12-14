@@ -117,13 +117,13 @@ fn debug_type(ty: Type<dyn Debug>, bytes: &[u8], f: &mut Formatter<'_>) -> Resul
         TypeInfo::Pointer(at) => match at.info {
             TypeInfo::Str => f.write_str(unsafe { read(bytes) }),
             TypeInfo::Slice(ty) => {
-                let slice = unsafe { read::<&[u8]>(bytes) };
+                let slice = unsafe { read::<*const [()]>(bytes) };
                 f.debug_list()
                     .entries(
                         unsafe {
                             std::slice::from_raw_parts(
-                                slice.as_ptr(),
-                                ty.size.unwrap() * slice.len(),
+                                slice as *const _,
+                                ty.size.unwrap() * std::ptr::metadata(slice),
                             )
                         }
                         .chunks_exact(ty.size.unwrap())

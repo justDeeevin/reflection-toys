@@ -157,10 +157,13 @@ pub fn serialize_type<S: Serializer>(
         TypeInfo::Pointer(at) => match at.info {
             TypeInfo::Str => ser.serialize_str(unsafe { read(bytes) }),
             TypeInfo::Slice(ty) => {
-                let slice = unsafe { read::<&[u8]>(bytes) };
+                let slice = unsafe { read::<*const [()]>(bytes) };
                 ser.collect_seq(
                     unsafe {
-                        std::slice::from_raw_parts(slice.as_ptr(), ty.size.unwrap() * slice.len())
+                        std::slice::from_raw_parts(
+                            slice as *const _,
+                            ty.size.unwrap() * std::ptr::metadata(slice),
+                        )
                     }
                     .chunks_exact(ty.size.unwrap())
                     .map(|bytes| RawSerdeAny { bytes, ty }),
