@@ -19,14 +19,14 @@ use std::{
 
 pub mod serde;
 
-#[derive_where(PartialEq, Eq, Clone, Copy, Debug)]
+#[derive_where(Clone, Copy, Debug)]
 pub struct Type<Dyn: ?Sized + 'static> {
     pub info: TypeInfo<Dyn>,
     pub vtable: Option<DynMetadata<Dyn>>,
 }
 
 #[allow(unpredictable_function_pointer_comparisons)]
-#[derive_where(PartialEq, Eq, Clone, Copy, Debug)]
+#[derive_where(Clone, Copy, Debug)]
 pub enum TypeInfo<Dyn: ?Sized + 'static> {
     Tuple(&'static [Field<Dyn>]),
     Array(&'static Type<Dyn>, usize),
@@ -49,7 +49,7 @@ pub enum TypeInfo<Dyn: ?Sized + 'static> {
     Other,
 }
 
-#[derive_where(PartialEq, Eq, Clone, Copy, Debug)]
+#[derive_where(Clone, Copy, Debug)]
 pub struct Struct<Dyn: ?Sized + 'static> {
     pub name: &'static str,
     pub fields: Fields<Dyn>,
@@ -167,8 +167,6 @@ fn fields<'a, Dyn: TryAsDynCompatible<'a> + ?Sized>(id: TypeId, variant: usize) 
 }
 
 impl<Dyn: ?Sized> TypeInfo<Dyn> {
-    pub const UNIT: Self = TypeInfo::Tuple(&[]);
-
     pub const fn size(self) -> Option<usize> {
         match self {
             Self::Tuple(items) => {
@@ -219,13 +217,13 @@ impl<'a, Dyn: TryAsDynCompatible<'a> + ?Sized> Type<Dyn> {
     }
 }
 
-#[derive_where(PartialEq, Eq, Clone, Copy, Debug)]
+#[derive_where(Clone, Copy, Debug)]
 pub enum Fields<Dyn: ?Sized + 'static> {
     Named(&'static [(&'static str, Field<Dyn>)]),
     Unnamed(&'static [Field<Dyn>]),
 }
 
-#[derive_where(PartialEq, Eq, Clone, Copy, Debug)]
+#[derive_where(Clone, Copy, Debug)]
 pub struct Field<Dyn: ?Sized + 'static> {
     pub ty: Type<Dyn>,
     pub offset: usize,
@@ -264,7 +262,7 @@ impl<Dyn: ?Sized> Fields<Dyn> {
     }
 }
 
-#[derive(PartialEq, Eq, Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug)]
 pub enum IntWidth {
     Eight = 1,
     Sixteen = 2,
@@ -273,7 +271,7 @@ pub enum IntWidth {
     OneTwentyEight = 16,
 }
 
-#[derive(PartialEq, Eq, Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug)]
 pub enum FloatWidth {
     Single = 4,
     Double = 8,
