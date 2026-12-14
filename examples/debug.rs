@@ -1,5 +1,5 @@
-mod test;
+mod types;
 
 fn main() {
-    dbg!(reflection_toys::debug::DebugAny(test::Test::default()));
+    dbg!(reflection_toys::debug::DebugAny(types::Test::default()));
 }

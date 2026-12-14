@@ -18,7 +18,17 @@
     in
     {
       devShells.${system}.default = pkgs.mkShell {
-        buildInputs = [ (pkgs.rust-bin.selectLatestNightlyWith (toolchain: toolchain.default)) ];
+        buildInputs = [
+          (pkgs.rust-bin.selectLatestNightlyWith (
+            toolchain:
+            (toolchain.default.override {
+              extensions = [
+                "miri"
+                "rust-src"
+              ];
+            })
+          ))
+        ];
       };
     };
 }

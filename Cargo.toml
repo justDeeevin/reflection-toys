@@ -4,7 +4,7 @@ version = "1.0.0"
 edition = "2024"
 
 [dependencies]
-erased-serde = "0.4.11"
+erased-serde = { git = "https://github.com/justdeeevin/erased-serde", branch = "export-de-error-conversion" }
 serde = "1.0.230"
 derive-where = "1.7.0"
 

@@ -14,9 +14,9 @@
     "type": "github",
     "owner": "oxalica",
     "repo": "rust-overlay",
-    "rev": "4e81a34ecf6f8bb19dd28a404b2682af0ae7f6f3",
-    "narHash": "sha256-qGbmxE1eJOYSeCiJwKjpc6Szh4Fn/G4E13Gd55hGqew=",
-    "lastModified": 1797093872,
+    "rev": "eb3ba250edb172dd250eb0665c8e46b39f6a7e8d",
+    "narHash": "sha256-8nGcDiriZBI7ROvf+UuLGXMeDtNvRxAADfAHt90TKMo=",
+    "lastModified": 1797842411,
     "public": true
   }
 }

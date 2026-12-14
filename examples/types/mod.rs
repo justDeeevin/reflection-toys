@@ -1,7 +1,8 @@
 pub struct Test {
     tuple: (u8, i8),
-    array: [Enum; 4],
-    slice: &'static [f32],
+    // array: [f32; 2],
+    vec: Vec<f32>,
+    slice: &'static [Enum],
     str: &'static str,
     ptr: &'static Unit,
     newtype: Newtype,
@@ -12,13 +13,14 @@ impl Default for Test {
     fn default() -> Self {
         Self {
             tuple: (1, 2),
-            array: [
+            // array: [3.0, 4.0],
+            vec: vec![3.0, 4.0],
+            slice: &[
                 Enum::Unit,
-                Enum::Newtype(true),
-                Enum::Tuple(3, 4),
-                Enum::Struct { one: 5, two: 6 },
+                Enum::Newtype(false),
+                Enum::Tuple(5, 6),
+                Enum::Struct { one: 7, two: 8 },
             ],
-            slice: &[7.0, 8.0],
             str: "droddyrox",
             ptr: &Unit,
             newtype: Newtype('9'),
@@ -38,4 +40,13 @@ enum Enum {
     Newtype(bool),
     Tuple(u16, i16),
     Struct { one: u32, two: i32 },
+}
+
+pub struct OwnedTest {
+    tuple: (u8, i8),
+    // array: [Enum; 4],
+    string: String,
+    newtype: Newtype,
+    tuple_struct: Tuple,
+    unit: Unit,
 }

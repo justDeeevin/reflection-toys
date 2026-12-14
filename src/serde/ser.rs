@@ -1,8 +1,29 @@
-use super::RawSerdeAny;
 use crate::*;
 use ::serde::{Serialize as _, ser::*};
 use erased_serde::Serialize;
 
+struct SerializeAnyBytes<'a> {
+    bytes: &'a [u8],
+    ty: &'a Type<dyn erased_serde::Serialize>,
+}
+
+impl<'a> SerializeAnyBytes<'a> {
+    fn new(field: &'a Field<dyn erased_serde::Serialize>, parent: &'a [u8]) -> Self {
+        Self {
+            bytes: &parent[field.offset..field.offset + field.ty.size.unwrap()],
+            ty: &field.ty,
+        }
+    }
+}
+
+impl ::serde::Serialize for SerializeAnyBytes<'_> {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: ::serde::Serializer,
+    {
+        serialize_type(*self.ty, self.bytes, serializer)
+    }
+}
 /// Serialize any type using reflection.
 pub fn serialize<T: 'static, S: Serializer>(v: &T, s: S) -> Result<S::Ok, S::Error> {
     serialize_type(
@@ -27,7 +48,7 @@ pub fn serialize_type<S: Serializer>(
             }
             let mut tuple = ser.serialize_tuple(items.len())?;
             for item in items {
-                tuple.serialize_element(&RawSerdeAny::new(item, bytes))?;
+                tuple.serialize_element(&SerializeAnyBytes::new(item, bytes))?;
             }
             tuple.end()
         }
@@ -35,7 +56,7 @@ pub fn serialize_type<S: Serializer>(
             let mut tuple = ser.serialize_tuple(len)?;
             let size = element.size.unwrap();
             for i in 0..len {
-                tuple.serialize_element(&RawSerdeAny::new(
+                tuple.serialize_element(&SerializeAnyBytes::new(
                     &Field {
                         ty: *element,
                         offset: size * i,
@@ -49,18 +70,18 @@ pub fn serialize_type<S: Serializer>(
             Fields::Named { fields, names } => {
                 let mut ser = ser.serialize_struct(s.name, fields.len())?;
                 for (name, field) in names.iter().zip(fields) {
-                    ser.serialize_field(name, &RawSerdeAny::new(field, bytes))?;
+                    ser.serialize_field(name, &SerializeAnyBytes::new(field, bytes))?;
                 }
                 ser.end()
             }
             Fields::Unnamed([]) => ser.serialize_unit_struct(s.name),
             Fields::Unnamed([field]) => {
-                ser.serialize_newtype_struct(s.name, &RawSerdeAny::new(field, bytes))
+                ser.serialize_newtype_struct(s.name, &SerializeAnyBytes::new(field, bytes))
             }
             Fields::Unnamed(fields) => {
                 let mut ser = ser.serialize_tuple_struct(s.name, fields.len())?;
                 for field in fields {
-                    ser.serialize_field(&RawSerdeAny::new(field, bytes))?;
+                    ser.serialize_field(&SerializeAnyBytes::new(field, bytes))?;
                 }
                 ser.end()
             }
@@ -90,7 +111,7 @@ pub fn serialize_type<S: Serializer>(
                     let mut ser =
                         ser.serialize_struct_variant(name, index as u32, s.name, fields.len())?;
                     for (name, field) in names.iter().zip(fields) {
-                        ser.serialize_field(name, &RawSerdeAny::new(field, bytes))?;
+                        ser.serialize_field(name, &SerializeAnyBytes::new(field, bytes))?;
                     }
                     ser.end()
                 }
@@ -99,13 +120,13 @@ pub fn serialize_type<S: Serializer>(
                     name,
                     index as u32,
                     s.name,
-                    &RawSerdeAny::new(field, bytes),
+                    &SerializeAnyBytes::new(field, bytes),
                 ),
                 Fields::Unnamed(fields) => {
                     let mut ser =
                         ser.serialize_tuple_variant(name, index as u32, s.name, fields.len())?;
                     for field in fields {
-                        ser.serialize_field(&RawSerdeAny::new(field, bytes))?;
+                        ser.serialize_field(&SerializeAnyBytes::new(field, bytes))?;
                     }
                     ser.end()
                 }
@@ -166,7 +187,7 @@ pub fn serialize_type<S: Serializer>(
                         )
                     }
                     .chunks_exact(ty.size.unwrap())
-                    .map(|bytes| RawSerdeAny { bytes, ty }),
+                    .map(|bytes| SerializeAnyBytes { bytes, ty }),
                 )
             }
             _ => serialize_type(

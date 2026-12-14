@@ -1,0 +1,7 @@
+{
+  "tuple": [1, 2],
+  "string": "3",
+  "newtype": "4",
+  "tuple_struct": [5, 6],
+  "unit": null
+}

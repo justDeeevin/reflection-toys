@@ -7,13 +7,17 @@
     freeze,
     type_info,
     try_as_dyn,
-    ptr_metadata
+    ptr_metadata,
+    arbitrary_self_types_pointers
 )]
 
 use derive_where::derive_where;
 use std::{
     any::{TryAsDynCompatible, TypeId},
-    mem::type_info::{FieldId, TypeKind, VariantId},
+    mem::{
+        Alignment,
+        type_info::{FieldId, TypeKind, VariantId},
+    },
     ptr::{DynMetadata, Pointee, Thin},
 };
 
@@ -34,6 +38,7 @@ pub struct Type<Dyn: ?Sized + 'static = dyn Empty> {
     /// If the type implements the trait represented by `Dyn`, this will contain its vtable.
     pub vtable: Option<DynMetadata<Dyn>>,
     pub size: Option<usize>,
+    pub alignment: Alignment,
 }
 
 #[allow(unpredictable_function_pointer_comparisons)]
@@ -137,7 +142,12 @@ fn type_of_id<'a, Dyn: TryAsDynCompatible<'a> + ?Sized>(id: TypeId) -> Type<Dyn>
         TypeKind::Other => TypeInfo::Other,
         _ => panic!("unsupported type: other"),
     };
-    Type { vtable, info, size }
+    Type {
+        vtable,
+        info,
+        size,
+        alignment: id.alignment(),
+    }
 }
 
 #[rustc_comptime]
@@ -190,6 +200,64 @@ fn fields<'a, Dyn: TryAsDynCompatible<'a> + ?Sized>(id: TypeId, variant: usize) 
     Struct { name, fields }
 }
 
+impl<Dyn: ?Sized> TypeInfo<Dyn> {
+    pub const fn name(self) -> &'static str {
+        match self {
+            TypeInfo::Tuple(&[]) => "unit",
+            TypeInfo::Tuple(_) => "tuple",
+            TypeInfo::Array { .. } | TypeInfo::Slice(_) => "list",
+            TypeInfo::Struct(s) => s.name,
+            TypeInfo::Enum { name, .. } => name,
+            TypeInfo::Bool => "bool",
+            TypeInfo::Char => "char",
+            TypeInfo::Int { signed, width } => match width {
+                IntWidth::Eight => {
+                    if signed {
+                        "i8"
+                    } else {
+                        "u8"
+                    }
+                }
+                IntWidth::Sixteen => {
+                    if signed {
+                        "i16"
+                    } else {
+                        "u16"
+                    }
+                }
+                IntWidth::ThirtyTwo => {
+                    if signed {
+                        "i32"
+                    } else {
+                        "u32"
+                    }
+                }
+                IntWidth::SixtyFour => {
+                    if signed {
+                        "i64"
+                    } else {
+                        "u64"
+                    }
+                }
+                IntWidth::OneTwentyEight => {
+                    if signed {
+                        "i128"
+                    } else {
+                        "u128"
+                    }
+                }
+            },
+            TypeInfo::Float(width) => match width {
+                FloatWidth::Single => "f32",
+                FloatWidth::Double => "f64",
+            },
+            TypeInfo::Str => "string",
+            TypeInfo::Pointer(at) => at.info.name(),
+            TypeInfo::Other => panic!("other"),
+        }
+    }
+}
+
 impl<Dyn: ?Sized> Type<Dyn> {
     pub const fn of<'a, T: 'static>() -> Self
     where
@@ -202,7 +270,8 @@ impl<Dyn: ?Sized> Type<Dyn> {
     where
         Dyn: Pointee<Metadata = DynMetadata<Dyn>>,
     {
-        Some(std::ptr::from_raw_parts(ptr, self.vtable?))
+        self.vtable
+            .map(|vtable| std::ptr::from_raw_parts(ptr, vtable))
     }
 }
 
