@@ -22,11 +22,14 @@ pub mod serde;
 
 pub use debug::debug;
 
+/// An empty trait suitable for use with [`Type`] when no vtable is needed.
+pub trait Empty {}
+
 #[derive_where(Clone, Copy, Debug)]
 /// Runtime type reflection.
 ///
 /// The type parameter should be a trait object (e.g. `Type<dyn Debug>`).
-pub struct Type<Dyn: ?Sized + 'static> {
+pub struct Type<Dyn: ?Sized + 'static = dyn Empty> {
     pub info: TypeInfo<Dyn>,
     /// If the type implements the trait represented by `Dyn`, this will contain its vtable.
     pub vtable: Option<DynMetadata<Dyn>>,
@@ -34,7 +37,7 @@ pub struct Type<Dyn: ?Sized + 'static> {
 
 #[allow(unpredictable_function_pointer_comparisons)]
 #[derive_where(Clone, Copy, Debug)]
-pub enum TypeInfo<Dyn: ?Sized + 'static> {
+pub enum TypeInfo<Dyn: ?Sized + 'static = dyn Empty> {
     Tuple(&'static [Field<Dyn>]),
     Array(&'static Type<Dyn>, usize),
     Slice(&'static Type<Dyn>),
@@ -63,7 +66,7 @@ pub enum TypeInfo<Dyn: ?Sized + 'static> {
 /// A named heterogeneous sequence of types.
 ///
 /// Either a struct or an enum variant.
-pub struct Struct<Dyn: ?Sized + 'static> {
+pub struct Struct<Dyn: ?Sized + 'static = dyn Empty> {
     pub name: &'static str,
     pub fields: Fields<Dyn>,
 }
@@ -242,14 +245,14 @@ impl<Dyn: ?Sized> Type<Dyn> {
 
 #[derive_where(Clone, Copy, Debug)]
 /// Named or unnamed fields of a [`Struct`].
-pub enum Fields<Dyn: ?Sized + 'static> {
+pub enum Fields<Dyn: ?Sized + 'static = dyn Empty> {
     Named(&'static [(&'static str, Field<Dyn>)]),
     Unnamed(&'static [Field<Dyn>]),
 }
 
 #[derive_where(Clone, Copy, Debug)]
 /// A field of a [`Struct`] or tuple.
-pub struct Field<Dyn: ?Sized + 'static> {
+pub struct Field<Dyn: ?Sized + 'static = dyn Empty> {
     pub ty: Type<Dyn>,
     pub offset: usize,
 }
