@@ -16,8 +16,7 @@ dependencies = [
 [[package]]
 name = "erased-serde"
 version = "0.4.11"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1e59b668157f32d3459d4bd634861a06ffa2503a461ca5f0916b9f0252605e66"
+source = "git+https://github.com/justdeeevin/erased-serde?branch=export-de-error-conversion#9bdec2f0b8ca1c4e09dcf5be60c0107d43872815"
 dependencies = [
  "serde",
  "serde_core",

@@ -22,11 +22,14 @@ pub mod serde;
 
 pub use debug::debug;
 
+/// An empty trait
+pub trait Empty {}
+
 #[derive_where(Clone, Copy, Debug)]
 /// Runtime type reflection.
 ///
 /// The type parameter should be a trait object (e.g. `Type<dyn Debug>`).
-pub struct Type<Dyn: ?Sized + 'static> {
+pub struct Type<Dyn: ?Sized + 'static = dyn Empty> {
     pub info: TypeInfo<Dyn>,
     /// If the type implements the trait represented by `Dyn`, this will contain its vtable.
     pub vtable: Option<DynMetadata<Dyn>>,
@@ -34,7 +37,7 @@ pub struct Type<Dyn: ?Sized + 'static> {
 
 #[allow(unpredictable_function_pointer_comparisons)]
 #[derive_where(Clone, Copy, Debug)]
-pub enum TypeInfo<Dyn: ?Sized + 'static> {
+pub enum TypeInfo<Dyn: ?Sized + 'static = dyn Empty> {
     Tuple(&'static [Field<Dyn>]),
     Array(&'static Type<Dyn>, usize),
     Slice(&'static Type<Dyn>),
@@ -63,7 +66,7 @@ pub enum TypeInfo<Dyn: ?Sized + 'static> {
 /// A named heterogeneous sequence of types.
 ///
 /// Either a struct or an enum variant.
-pub struct Struct<Dyn: ?Sized + 'static> {
+pub struct Struct<Dyn: ?Sized + 'static = dyn Empty> {
     pub name: &'static str,
     pub fields: Fields<Dyn>,
 }
@@ -180,6 +183,61 @@ fn fields<'a, Dyn: TryAsDynCompatible<'a> + ?Sized>(id: TypeId, variant: usize) 
 }
 
 impl<Dyn: ?Sized> TypeInfo<Dyn> {
+    pub const fn name(self) -> &'static str {
+        match self {
+            TypeInfo::Tuple(&[]) => "unit",
+            TypeInfo::Tuple(_) => "tuple",
+            TypeInfo::Array { .. } | TypeInfo::Slice(_) => "list",
+            TypeInfo::Struct(s) => s.name,
+            TypeInfo::Enum { name, .. } => name,
+            TypeInfo::Bool => "bool",
+            TypeInfo::Char => "char",
+            TypeInfo::Int { signed, width } => match width {
+                IntWidth::Eight => {
+                    if signed {
+                        "i8"
+                    } else {
+                        "u8"
+                    }
+                }
+                IntWidth::Sixteen => {
+                    if signed {
+                        "i16"
+                    } else {
+                        "u16"
+                    }
+                }
+                IntWidth::ThirtyTwo => {
+                    if signed {
+                        "i32"
+                    } else {
+                        "u32"
+                    }
+                }
+                IntWidth::SixtyFour => {
+                    if signed {
+                        "i64"
+                    } else {
+                        "u64"
+                    }
+                }
+                IntWidth::OneTwentyEight => {
+                    if signed {
+                        "i128"
+                    } else {
+                        "u128"
+                    }
+                }
+            },
+            TypeInfo::Float(width) => match width {
+                FloatWidth::Single => "f32",
+                FloatWidth::Double => "f64",
+            },
+            TypeInfo::Str => "string",
+            TypeInfo::Pointer(at) => at.info.name(),
+            TypeInfo::Other => panic!("other"),
+        }
+    }
     pub const fn size(self) -> Option<usize> {
         match self {
             Self::Tuple(items) => {
@@ -193,11 +251,11 @@ impl<Dyn: ?Sized> TypeInfo<Dyn> {
             }
             Self::Array(element, len) => Some(len * element.info.size().unwrap()),
             Self::Struct(s) => {
-                let types = s.fields.types();
+                let fields = s.fields.unnamed();
                 let mut out = 0;
                 let mut i = 0;
-                while i < types.len() {
-                    out += types[i].info.size().unwrap();
+                while i < fields.len() {
+                    out += fields[i].ty.info.size().unwrap();
                     i += 1;
                 }
                 Some(out)
@@ -242,14 +300,14 @@ impl<Dyn: ?Sized> Type<Dyn> {
 
 #[derive_where(Clone, Copy, Debug)]
 /// Named or unnamed fields of a [`Struct`].
-pub enum Fields<Dyn: ?Sized + 'static> {
+pub enum Fields<Dyn: ?Sized + 'static = dyn Empty> {
     Named(&'static [(&'static str, Field<Dyn>)]),
     Unnamed(&'static [Field<Dyn>]),
 }
 
 #[derive_where(Clone, Copy, Debug)]
 /// A field of a [`Struct`] or tuple.
-pub struct Field<Dyn: ?Sized + 'static> {
+pub struct Field<Dyn: ?Sized + 'static = dyn Empty> {
     pub ty: Type<Dyn>,
     pub offset: usize,
 }
@@ -263,26 +321,33 @@ fn mkfield<'a, Dyn: TryAsDynCompatible<'a> + ?Sized>(id: FieldId) -> Field<Dyn> 
 }
 
 impl<Dyn: ?Sized> Fields<Dyn> {
-    const fn types(self) -> &'static [Type<Dyn>] {
+    const fn names(self) -> &'static [&'static str] {
+        match self {
+            Self::Unnamed(_) => &[],
+            Self::Named(fields) => {
+                let mut out = Vec::with_capacity(fields.len());
+                let mut i = 0;
+                while i < fields.len() {
+                    out.push(fields[i].0);
+                    i += 1;
+                }
+                out.const_make_global()
+            }
+        }
+    }
+
+    const fn unnamed(self) -> &'static [Field<Dyn>] {
         match self {
             Self::Named(fields) => {
                 let mut out = Vec::with_capacity(fields.len());
                 let mut i = 0;
                 while i < fields.len() {
-                    out.push(fields[i].1.ty);
+                    out.push(fields[i].1);
                     i += 1;
                 }
                 out.const_make_global()
             }
-            Self::Unnamed(fields) => {
-                let mut out = Vec::with_capacity(fields.len());
-                let mut i = 0;
-                while i < fields.len() {
-                    out.push(fields[i].ty);
-                    i += 1;
-                }
-                out.const_make_global()
-            }
+            Self::Unnamed(fields) => fields,
         }
     }
 }
