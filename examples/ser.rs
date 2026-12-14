@@ -1,14 +1,11 @@
-struct Foo {
-    name: &'static str,
-    age: u8,
+enum Thing {
+    One(&'static str, u32),
+    Two,
 }
 
 fn main() {
     reflection_toys::serde::serialize(
-        &Foo {
-            name: "devin",
-            age: 19,
-        },
+        &Thing::One("droddy", 19),
         &mut serde_json::Serializer::new(std::io::stdout()),
     )
     .unwrap();

@@ -15,9 +15,8 @@ pub fn serialize_type<S: Serializer>(ty: Type, bytes: &[u8], ser: S) -> Result<S
     match ty {
         Type::Tuple(items) => {
             let mut tuple = ser.serialize_tuple(items.len())?;
-            let mut offset = 0;
             for item in items {
-                tuple.serialize_element(&RawSerdeAny::new(item, &mut offset, bytes))?;
+                tuple.serialize_element(&RawSerdeAny::new(item, bytes))?;
             }
             tuple.end()
         }
@@ -25,16 +24,21 @@ pub fn serialize_type<S: Serializer>(ty: Type, bytes: &[u8], ser: S) -> Result<S
             let mut tuple = ser.serialize_tuple(len)?;
             let size = element.size().unwrap();
             for i in 0..len {
-                tuple.serialize_element(&RawSerdeAny::new(element, &mut (size * i), bytes))?;
+                tuple.serialize_element(&RawSerdeAny::new(
+                    &Field {
+                        ty: *element,
+                        offset: size * i,
+                    },
+                    bytes,
+                ))?;
             }
             tuple.end()
         }
         Type::Struct(s) => match s.fields {
             Fields::Named(fields) => {
                 let mut ser = ser.serialize_struct(s.name, fields.len())?;
-                let mut offset = 0;
-                for (name, ty) in fields {
-                    ser.serialize_field(name, &RawSerdeAny::new(ty, &mut offset, bytes))?;
+                for (name, field) in fields {
+                    ser.serialize_field(name, &RawSerdeAny::new(field, bytes))?;
                 }
                 ser.end()
             }
@@ -43,15 +47,55 @@ pub fn serialize_type<S: Serializer>(ty: Type, bytes: &[u8], ser: S) -> Result<S
                     ser.serialize_unit_struct(s.name)
                 } else {
                     let mut ser = ser.serialize_tuple_struct(s.name, fields.len())?;
-                    let mut offset = 0;
                     for field in fields {
-                        ser.serialize_field(&RawSerdeAny::new(field, &mut offset, bytes))?;
+                        ser.serialize_field(&RawSerdeAny::new(field, bytes))?;
                     }
                     ser.end()
                 }
             }
         },
-        Type::Enum { .. } => todo!("detect variant"),
+        Type::Enum {
+            name,
+            variants,
+            getter,
+        } => {
+            let variant = unsafe { getter(bytes.as_ptr() as *const _) };
+            // type annotation for rust-analyzer
+            let (s, index): (&Struct, usize) = variants
+                .iter()
+                .enumerate()
+                .find_map(|(index, (id, s))| {
+                    if *id == variant {
+                        Some((s, index))
+                    } else {
+                        None
+                    }
+                })
+                .unwrap();
+
+            match s.fields {
+                Fields::Named(fields) => {
+                    let mut ser =
+                        ser.serialize_struct_variant(name, index as u32, s.name, fields.len())?;
+                    for (name, field) in fields {
+                        ser.serialize_field(name, &RawSerdeAny::new(field, bytes))?;
+                    }
+                    ser.end()
+                }
+                Fields::Unnamed(fields) => {
+                    if fields.is_empty() {
+                        ser.serialize_unit_variant(name, index as u32, s.name)
+                    } else {
+                        let mut ser =
+                            ser.serialize_tuple_variant(name, index as u32, s.name, fields.len())?;
+                        for field in fields {
+                            ser.serialize_field(&RawSerdeAny::new(field, bytes))?;
+                        }
+                        ser.end()
+                    }
+                }
+            }
+        }
         Type::Bool => ser.serialize_bool(bytes[0] != 0),
         Type::Char => ser.serialize_char(unsafe { read(bytes) }),
         Type::Int { signed, width } => match width {

@@ -1,4 +1,4 @@
-use crate::Type;
+use crate::{Field, Type};
 use serde::Serialize;
 
 mod ser;
@@ -21,14 +21,11 @@ struct RawSerdeAny<'a> {
 }
 
 impl<'a> RawSerdeAny<'a> {
-    fn new(ty: &'a Type, offset: &mut usize, parent: &'a [u8]) -> Self {
-        let size = ty.size().unwrap();
-        let out = Self {
-            bytes: &parent[*offset..*offset + size],
-            ty,
-        };
-        *offset += size;
-        out
+    fn new(field: &'a Field, parent: &'a [u8]) -> Self {
+        Self {
+            bytes: &parent[field.offset..field.offset + field.ty.size().unwrap()],
+            ty: &field.ty,
+        }
     }
 }
 

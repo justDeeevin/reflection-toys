@@ -10,21 +10,23 @@
 
 use std::{
     any::TypeId,
-    mem::type_info::{TypeKind, VariantId},
+    mem::type_info::{FieldId, TypeKind, VariantId},
 };
 
 pub mod serde;
 
 // TODO: custom behavior
+#[allow(unpredictable_function_pointer_comparisons)]
 #[derive(PartialEq, Eq, Clone, Copy, Debug)]
 pub enum Type {
-    Tuple(&'static [Self]),
+    Tuple(&'static [Field]),
     Array(&'static Self, usize),
     Slice(&'static Self),
     Struct(Struct),
     Enum {
         name: &'static str,
         variants: &'static [(VariantId, Struct)],
+        getter: unsafe fn(*const ()) -> VariantId,
     },
     Bool,
     Char,
@@ -68,6 +70,7 @@ fn type_of_id(id: TypeId) -> Type {
             Type::Enum {
                 name: id.name(),
                 variants: variants.const_make_global(),
+                getter: id.variant_getter(),
             }
         }
         TypeKind::Bool => Type::Bool,
@@ -99,23 +102,23 @@ fn type_of_id(id: TypeId) -> Type {
 }
 
 #[rustc_comptime]
-fn unnamed_fields(id: TypeId, variant: usize) -> &'static [Type] {
+fn unnamed_fields(id: TypeId, variant: usize) -> &'static [Field] {
     let mut fields = Vec::with_capacity(id.fields(variant));
     let mut index = 0;
     while index < id.fields(0) {
-        fields.push(type_of_id(id.field(variant, index).type_id()));
+        fields.push(mkfield(id.field(variant, index)));
         index += 1;
     }
     fields.const_make_global()
 }
 
 #[rustc_comptime]
-fn named_fields(id: TypeId, variant: usize) -> &'static [(&'static str, Type)] {
+fn named_fields(id: TypeId, variant: usize) -> &'static [(&'static str, Field)] {
     let mut fields = Vec::with_capacity(id.fields(variant));
     let mut index = 0;
     while index < id.fields(0) {
         let field = id.field(variant, index);
-        fields.push((field.name(), type_of_id(field.type_id())));
+        fields.push((field.name(), mkfield(field)));
         index += 1;
     }
     fields.const_make_global()
@@ -123,7 +126,7 @@ fn named_fields(id: TypeId, variant: usize) -> &'static [(&'static str, Type)] {
 
 #[rustc_comptime]
 fn fields(id: TypeId, variant: usize) -> Struct {
-    let fields = if id.fields(0) == 0 {
+    let fields = if id.fields(variant) == 0 {
         Fields::Unnamed(&[])
     } else if id.field(variant, 0).name() == "0" {
         Fields::Unnamed(unnamed_fields(id, variant))
@@ -149,7 +152,7 @@ impl Type {
                 let mut out = 0;
                 let mut i = 0;
                 while i < items.len() {
-                    out += items[i].size().unwrap();
+                    out += items[i].ty.size().unwrap();
                     i += 1;
                 }
                 Some(out)
@@ -189,8 +192,22 @@ impl Type {
 
 #[derive(PartialEq, Eq, Clone, Copy, Debug)]
 pub enum Fields {
-    Named(&'static [(&'static str, Type)]),
-    Unnamed(&'static [Type]),
+    Named(&'static [(&'static str, Field)]),
+    Unnamed(&'static [Field]),
+}
+
+#[derive(PartialEq, Eq, Clone, Copy, Debug)]
+pub struct Field {
+    pub ty: Type,
+    pub offset: usize,
+}
+
+#[rustc_comptime]
+fn mkfield(id: FieldId) -> Field {
+    Field {
+        ty: type_of_id(id.type_id()),
+        offset: id.offset(),
+    }
 }
 
 impl Fields {
@@ -200,12 +217,20 @@ impl Fields {
                 let mut out = Vec::with_capacity(fields.len());
                 let mut i = 0;
                 while i < fields.len() {
-                    out.push(fields[i].1);
+                    out.push(fields[i].1.ty);
                     i += 1;
                 }
                 out.const_make_global()
             }
-            Self::Unnamed(fields) => fields,
+            Self::Unnamed(fields) => {
+                let mut out = Vec::with_capacity(fields.len());
+                let mut i = 0;
+                while i < fields.len() {
+                    out.push(fields[i].ty);
+                    i += 1;
+                }
+                out.const_make_global()
+            }
         }
     }
 }
