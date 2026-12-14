@@ -22,6 +22,9 @@ pub fn serialize_type<S: Serializer>(
     }
     match ty.info {
         TypeInfo::Tuple(items) => {
+            if items.is_empty() {
+                return ser.serialize_unit();
+            }
             let mut tuple = ser.serialize_tuple(items.len())?;
             for item in items {
                 tuple.serialize_element(&RawSerdeAny::new(item, bytes))?;
