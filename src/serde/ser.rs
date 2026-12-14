@@ -10,7 +10,6 @@ pub fn serialize<T: 'static, S: Serializer>(v: &T, s: S) -> Result<S::Ok, S::Err
     )
 }
 
-// TODO: newtype
 pub fn serialize_type<S: Serializer>(ty: Type, bytes: &[u8], ser: S) -> Result<S::Ok, S::Error> {
     match ty {
         Type::Tuple(items) => {
@@ -42,16 +41,16 @@ pub fn serialize_type<S: Serializer>(ty: Type, bytes: &[u8], ser: S) -> Result<S
                 }
                 ser.end()
             }
+            Fields::Unnamed([]) => ser.serialize_unit_struct(s.name),
+            Fields::Unnamed([field]) => {
+                ser.serialize_newtype_struct(s.name, &RawSerdeAny::new(field, bytes))
+            }
             Fields::Unnamed(fields) => {
-                if fields.is_empty() {
-                    ser.serialize_unit_struct(s.name)
-                } else {
-                    let mut ser = ser.serialize_tuple_struct(s.name, fields.len())?;
-                    for field in fields {
-                        ser.serialize_field(&RawSerdeAny::new(field, bytes))?;
-                    }
-                    ser.end()
+                let mut ser = ser.serialize_tuple_struct(s.name, fields.len())?;
+                for field in fields {
+                    ser.serialize_field(&RawSerdeAny::new(field, bytes))?;
                 }
+                ser.end()
             }
         },
         Type::Enum {
@@ -82,17 +81,20 @@ pub fn serialize_type<S: Serializer>(ty: Type, bytes: &[u8], ser: S) -> Result<S
                     }
                     ser.end()
                 }
+                Fields::Unnamed([]) => ser.serialize_unit_variant(name, index as u32, s.name),
+                Fields::Unnamed([field]) => ser.serialize_newtype_variant(
+                    name,
+                    index as u32,
+                    s.name,
+                    &RawSerdeAny::new(field, bytes),
+                ),
                 Fields::Unnamed(fields) => {
-                    if fields.is_empty() {
-                        ser.serialize_unit_variant(name, index as u32, s.name)
-                    } else {
-                        let mut ser =
-                            ser.serialize_tuple_variant(name, index as u32, s.name, fields.len())?;
-                        for field in fields {
-                            ser.serialize_field(&RawSerdeAny::new(field, bytes))?;
-                        }
-                        ser.end()
+                    let mut ser =
+                        ser.serialize_tuple_variant(name, index as u32, s.name, fields.len())?;
+                    for field in fields {
+                        ser.serialize_field(&RawSerdeAny::new(field, bytes))?;
                     }
+                    ser.end()
                 }
             }
         }
