@@ -46,9 +46,9 @@ pub fn serialize_type<S: Serializer>(
             tuple.end()
         }
         TypeInfo::Struct(s) => match s.fields {
-            Fields::Named(fields) => {
+            Fields::Named { fields, names } => {
                 let mut ser = ser.serialize_struct(s.name, fields.len())?;
-                for (name, field) in fields {
+                for (name, field) in names.iter().zip(fields) {
                     ser.serialize_field(name, &RawSerdeAny::new(field, bytes))?;
                 }
                 ser.end()
@@ -86,10 +86,10 @@ pub fn serialize_type<S: Serializer>(
                 .unwrap();
 
             match s.fields {
-                Fields::Named(fields) => {
+                Fields::Named { fields, names } => {
                     let mut ser =
                         ser.serialize_struct_variant(name, index as u32, s.name, fields.len())?;
-                    for (name, field) in fields {
+                    for (name, field) in names.iter().zip(fields) {
                         ser.serialize_field(name, &RawSerdeAny::new(field, bytes))?;
                     }
                     ser.end()

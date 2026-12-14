@@ -158,15 +158,18 @@ fn unnamed_fields<'a, Dyn: TryAsDynCompatible<'a> + ?Sized>(
 fn named_fields<'a, Dyn: TryAsDynCompatible<'a> + ?Sized>(
     id: TypeId,
     variant: usize,
-) -> &'static [(&'static str, Field<Dyn>)] {
-    let mut fields = Vec::with_capacity(id.fields(variant));
+) -> (&'static [&'static str], &'static [Field<Dyn>]) {
+    let len = id.fields(variant);
+    let mut fields = Vec::with_capacity(len);
+    let mut names = Vec::with_capacity(len);
     let mut index = 0;
-    while index < id.fields(variant) {
+    while index < len {
         let field = id.field(variant, index);
-        fields.push((field.name(), mkfield::<Dyn>(field)));
+        names.push(field.name());
+        fields.push(mkfield::<Dyn>(field));
         index += 1;
     }
-    fields.const_make_global()
+    (names.const_make_global(), fields.const_make_global())
 }
 
 #[rustc_comptime]
@@ -176,7 +179,8 @@ fn fields<'a, Dyn: TryAsDynCompatible<'a> + ?Sized>(id: TypeId, variant: usize) 
     } else if id.field(variant, 0).name() == "0" {
         Fields::Unnamed(unnamed_fields::<Dyn>(id, variant))
     } else {
-        Fields::Named(named_fields(id, variant))
+        let (names, fields) = named_fields(id, variant);
+        Fields::Named { names, fields }
     };
     let name = if matches!(id.info(), TypeKind::Enum) {
         id.variant(variant).name()
@@ -205,7 +209,10 @@ impl<Dyn: ?Sized> Type<Dyn> {
 #[derive_where(Clone, Copy, Debug)]
 /// Named or unnamed fields of a [`Struct`].
 pub enum Fields<Dyn: ?Sized + 'static = dyn Empty> {
-    Named(&'static [(&'static str, Field<Dyn>)]),
+    Named {
+        names: &'static [&'static str],
+        fields: &'static [Field<Dyn>],
+    },
     Unnamed(&'static [Field<Dyn>]),
 }
 
@@ -225,26 +232,10 @@ fn mkfield<'a, Dyn: TryAsDynCompatible<'a> + ?Sized>(id: FieldId) -> Field<Dyn> 
 }
 
 impl<Dyn: ?Sized> Fields<Dyn> {
-    const fn types(self) -> &'static [Type<Dyn>] {
+    const fn unnamed(self) -> &'static [Field<Dyn>] {
         match self {
-            Self::Named(fields) => {
-                let mut out = Vec::with_capacity(fields.len());
-                let mut i = 0;
-                while i < fields.len() {
-                    out.push(fields[i].1.ty);
-                    i += 1;
-                }
-                out.const_make_global()
-            }
-            Self::Unnamed(fields) => {
-                let mut out = Vec::with_capacity(fields.len());
-                let mut i = 0;
-                while i < fields.len() {
-                    out.push(fields[i].ty);
-                    i += 1;
-                }
-                out.const_make_global()
-            }
+            Self::Named { fields, .. } => fields,
+            Self::Unnamed(fields) => fields,
         }
     }
 }
