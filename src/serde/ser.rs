@@ -33,7 +33,7 @@ pub fn serialize_type<S: Serializer>(
         }
         TypeInfo::Array(element, len) => {
             let mut tuple = ser.serialize_tuple(len)?;
-            let size = element.info.size().unwrap();
+            let size = element.size.unwrap();
             for i in 0..len {
                 tuple.serialize_element(&RawSerdeAny::new(
                     &Field {
@@ -160,18 +160,15 @@ pub fn serialize_type<S: Serializer>(
                 let slice = unsafe { read::<&[u8]>(bytes) };
                 ser.collect_seq(
                     unsafe {
-                        std::slice::from_raw_parts(
-                            slice.as_ptr(),
-                            ty.info.size().unwrap() * slice.len(),
-                        )
+                        std::slice::from_raw_parts(slice.as_ptr(), ty.size.unwrap() * slice.len())
                     }
-                    .chunks_exact(ty.info.size().unwrap())
+                    .chunks_exact(ty.size.unwrap())
                     .map(|bytes| RawSerdeAny { bytes, ty }),
                 )
             }
             _ => serialize_type(
                 *at,
-                unsafe { std::slice::from_raw_parts(read(bytes), at.info.size().unwrap()) },
+                unsafe { std::slice::from_raw_parts(read(bytes), at.size.unwrap()) },
                 ser,
             ),
         },

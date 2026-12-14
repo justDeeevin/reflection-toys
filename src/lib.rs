@@ -33,6 +33,7 @@ pub struct Type<Dyn: ?Sized + 'static = dyn Empty> {
     pub info: TypeInfo<Dyn>,
     /// If the type implements the trait represented by `Dyn`, this will contain its vtable.
     pub vtable: Option<DynMetadata<Dyn>>,
+    pub size: Option<usize>,
 }
 
 #[allow(unpredictable_function_pointer_comparisons)]
@@ -43,7 +44,6 @@ pub enum TypeInfo<Dyn: ?Sized + 'static = dyn Empty> {
     Slice(&'static Type<Dyn>),
     Struct(Struct<Dyn>),
     Enum {
-        size: Option<usize>,
         name: &'static str,
         /// Contains `VariantId`s so you can get the reflection info of an instance of the enum with
         /// a linear search.
@@ -84,6 +84,7 @@ fn type_of_id<'a, Dyn: TryAsDynCompatible<'a> + ?Sized>(id: TypeId) -> Type<Dyn>
     } else {
         None
     };
+    let size = id.size();
     let info = match id.info() {
         TypeKind::Tuple => TypeInfo::Tuple(unnamed_fields(id, 0)),
         TypeKind::Array => TypeInfo::Array(
@@ -100,7 +101,6 @@ fn type_of_id<'a, Dyn: TryAsDynCompatible<'a> + ?Sized>(id: TypeId) -> Type<Dyn>
                 index += 1;
             }
             TypeInfo::Enum {
-                size: id.size(),
                 name: id.name(),
                 variants: variants.const_make_global(),
                 getter: id.variant_getter(),
@@ -110,7 +110,7 @@ fn type_of_id<'a, Dyn: TryAsDynCompatible<'a> + ?Sized>(id: TypeId) -> Type<Dyn>
         TypeKind::Char => TypeInfo::Char,
         TypeKind::Int => TypeInfo::Int {
             signed: id.is_signed(),
-            width: match id.size() {
+            width: match size {
                 Some(1) => IntWidth::Eight,
                 Some(2) => IntWidth::Sixteen,
                 Some(4) => IntWidth::ThirtyTwo,
@@ -119,7 +119,7 @@ fn type_of_id<'a, Dyn: TryAsDynCompatible<'a> + ?Sized>(id: TypeId) -> Type<Dyn>
                 _ => panic!("bad int size"),
             },
         },
-        TypeKind::Float => TypeInfo::Float(match id.size() {
+        TypeKind::Float => TypeInfo::Float(match size {
             Some(2) => panic!("f16 is unsupported"),
             Some(4) => FloatWidth::Single,
             Some(8) => FloatWidth::Double,
@@ -137,7 +137,7 @@ fn type_of_id<'a, Dyn: TryAsDynCompatible<'a> + ?Sized>(id: TypeId) -> Type<Dyn>
         TypeKind::Other => TypeInfo::Other,
         _ => panic!("unsupported type: other"),
     };
-    Type { vtable, info }
+    Type { vtable, info, size }
 }
 
 #[rustc_comptime]
@@ -184,40 +184,6 @@ fn fields<'a, Dyn: TryAsDynCompatible<'a> + ?Sized>(id: TypeId, variant: usize) 
         id.name()
     };
     Struct { name, fields }
-}
-
-impl<Dyn: ?Sized> TypeInfo<Dyn> {
-    pub const fn size(self) -> Option<usize> {
-        match self {
-            Self::Tuple(items) => {
-                let mut out = 0;
-                let mut i = 0;
-                while i < items.len() {
-                    out += items[i].ty.info.size().unwrap();
-                    i += 1;
-                }
-                Some(out)
-            }
-            Self::Array(element, len) => Some(len * element.info.size().unwrap()),
-            Self::Struct(s) => {
-                let types = s.fields.types();
-                let mut out = 0;
-                let mut i = 0;
-                while i < types.len() {
-                    out += types[i].info.size().unwrap();
-                    i += 1;
-                }
-                Some(out)
-            }
-            Self::Enum { size, .. } => size,
-            Self::Bool => Some(size_of::<bool>()),
-            Self::Char => Some(size_of::<char>()),
-            Self::Int { width, .. } => Some(width as usize),
-            Self::Float(width) => Some(width as usize),
-            Self::Pointer(at) => Some(size_of::<usize>() * (1 + at.info.size().is_none() as usize)),
-            Self::Slice(_) | Self::Str | Self::Other => None,
-        }
-    }
 }
 
 impl<Dyn: ?Sized> Type<Dyn> {

@@ -23,7 +23,7 @@ struct RawSerdeAny<'a, Dyn: ?Sized + 'static> {
 impl<'a, Dyn: ?Sized> RawSerdeAny<'a, Dyn> {
     fn new(field: &'a Field<Dyn>, parent: &'a [u8]) -> Self {
         Self {
-            bytes: &parent[field.offset..field.offset + field.ty.info.size().unwrap()],
+            bytes: &parent[field.offset..field.offset + field.ty.size.unwrap()],
             ty: &field.ty,
         }
     }

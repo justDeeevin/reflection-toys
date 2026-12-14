@@ -18,7 +18,7 @@ struct RawDebugAny<'a> {
 impl<'a> RawDebugAny<'a> {
     fn new(field: &'a Field<dyn Debug>, parent: &'a [u8]) -> Self {
         Self {
-            bytes: &parent[field.offset..field.offset + field.ty.info.size().unwrap()],
+            bytes: &parent[field.offset..field.offset + field.ty.size.unwrap()],
             ty: &field.ty,
         }
     }
@@ -56,7 +56,7 @@ fn debug_type(ty: Type<dyn Debug>, bytes: &[u8], f: &mut Formatter<'_>) -> Resul
             .debug_list()
             .entries(
                 bytes
-                    .chunks_exact(ty.info.size().unwrap())
+                    .chunks_exact(ty.size.unwrap())
                     .map(|bytes| RawDebugAny { bytes, ty }),
             )
             .finish(),
@@ -123,17 +123,17 @@ fn debug_type(ty: Type<dyn Debug>, bytes: &[u8], f: &mut Formatter<'_>) -> Resul
                         unsafe {
                             std::slice::from_raw_parts(
                                 slice.as_ptr(),
-                                ty.info.size().unwrap() * slice.len(),
+                                ty.size.unwrap() * slice.len(),
                             )
                         }
-                        .chunks_exact(ty.info.size().unwrap())
+                        .chunks_exact(ty.size.unwrap())
                         .map(|bytes| RawDebugAny { bytes, ty }),
                     )
                     .finish()
             }
             _ => debug_type(
                 *at,
-                unsafe { std::slice::from_raw_parts(read(bytes), at.info.size().unwrap()) },
+                unsafe { std::slice::from_raw_parts(read(bytes), at.size.unwrap()) },
                 f,
             ),
         },
