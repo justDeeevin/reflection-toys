@@ -20,8 +20,12 @@ use std::{
 pub mod serde;
 
 #[derive_where(Clone, Copy, Debug)]
+/// Runtime type reflection.
+///
+/// The type parameter should be a trait object (e.g. `Type<dyn Debug>`).
 pub struct Type<Dyn: ?Sized + 'static> {
     pub info: TypeInfo<Dyn>,
+    /// If the type implements the trait represented by `Dyn`, this will contain its vtable.
     pub vtable: Option<DynMetadata<Dyn>>,
 }
 
@@ -34,7 +38,10 @@ pub enum TypeInfo<Dyn: ?Sized + 'static> {
     Struct(Struct<Dyn>),
     Enum {
         name: &'static str,
+        /// Contains `VariantId`s so you can get the reflection info of an instance of the enum with
+        /// a linear search.
         variants: &'static [(VariantId, Struct<Dyn>)],
+        /// See [`TypeId::variant_getter`].
         getter: unsafe fn(*const ()) -> VariantId,
     },
     Bool,
@@ -50,6 +57,9 @@ pub enum TypeInfo<Dyn: ?Sized + 'static> {
 }
 
 #[derive_where(Clone, Copy, Debug)]
+/// A named heterogeneous sequence of types.
+///
+/// Either a struct or an enum variant.
 pub struct Struct<Dyn: ?Sized + 'static> {
     pub name: &'static str,
     pub fields: Fields<Dyn>,
@@ -228,12 +238,14 @@ impl<Dyn: ?Sized> Type<Dyn> {
 }
 
 #[derive_where(Clone, Copy, Debug)]
+/// Named or unnamed fields of a [`Struct`].
 pub enum Fields<Dyn: ?Sized + 'static> {
     Named(&'static [(&'static str, Field<Dyn>)]),
     Unnamed(&'static [Field<Dyn>]),
 }
 
 #[derive_where(Clone, Copy, Debug)]
+/// A field of a [`Struct`] or tuple.
 pub struct Field<Dyn: ?Sized + 'static> {
     pub ty: Type<Dyn>,
     pub offset: usize,

@@ -3,6 +3,7 @@ use crate::{Field, Type};
 mod ser;
 pub use ser::serialize;
 
+/// Wrapper to serialize any type using reflection.
 pub struct SerdeAny<T>(pub T);
 
 impl<T: 'static> serde::Serialize for SerdeAny<T> {

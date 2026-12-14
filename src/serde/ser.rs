@@ -3,6 +3,7 @@ use crate::*;
 use ::serde::{Serialize as _, ser::*};
 use erased_serde::Serialize;
 
+/// Serialize any type using reflection.
 pub fn serialize<T: 'static, S: Serializer>(v: &T, s: S) -> Result<S::Ok, S::Error> {
     serialize_type(
         Type::of::<T>(),
