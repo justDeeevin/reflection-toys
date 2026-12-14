@@ -1,6 +1,7 @@
 use super::RawSerdeAny;
 use crate::*;
-use ::serde::ser::*;
+use ::serde::{Serialize as _, ser::*};
+use erased_serde::Serialize;
 
 pub fn serialize<T: 'static, S: Serializer>(v: &T, s: S) -> Result<S::Ok, S::Error> {
     serialize_type(
@@ -10,18 +11,26 @@ pub fn serialize<T: 'static, S: Serializer>(v: &T, s: S) -> Result<S::Ok, S::Err
     )
 }
 
-pub fn serialize_type<S: Serializer>(ty: Type, bytes: &[u8], ser: S) -> Result<S::Ok, S::Error> {
-    match ty {
-        Type::Tuple(items) => {
+pub fn serialize_type<S: Serializer>(
+    ty: Type<dyn Serialize>,
+    bytes: &[u8],
+    ser: S,
+) -> Result<S::Ok, S::Error> {
+    if let Some(vtable) = ty.vtable {
+        return unsafe { &*std::ptr::from_raw_parts::<dyn Serialize>(bytes.as_ptr(), vtable) }
+            .serialize(ser);
+    }
+    match ty.info {
+        TypeInfo::Tuple(items) => {
             let mut tuple = ser.serialize_tuple(items.len())?;
             for item in items {
                 tuple.serialize_element(&RawSerdeAny::new(item, bytes))?;
             }
             tuple.end()
         }
-        Type::Array(element, len) => {
+        TypeInfo::Array(element, len) => {
             let mut tuple = ser.serialize_tuple(len)?;
-            let size = element.size().unwrap();
+            let size = element.info.size().unwrap();
             for i in 0..len {
                 tuple.serialize_element(&RawSerdeAny::new(
                     &Field {
@@ -33,7 +42,7 @@ pub fn serialize_type<S: Serializer>(ty: Type, bytes: &[u8], ser: S) -> Result<S
             }
             tuple.end()
         }
-        Type::Struct(s) => match s.fields {
+        TypeInfo::Struct(s) => match s.fields {
             Fields::Named(fields) => {
                 let mut ser = ser.serialize_struct(s.name, fields.len())?;
                 for (name, field) in fields {
@@ -53,14 +62,14 @@ pub fn serialize_type<S: Serializer>(ty: Type, bytes: &[u8], ser: S) -> Result<S
                 ser.end()
             }
         },
-        Type::Enum {
+        TypeInfo::Enum {
             name,
             variants,
             getter,
         } => {
             let variant = unsafe { getter(bytes.as_ptr() as *const _) };
             // type annotation for rust-analyzer
-            let (s, index): (&Struct, usize) = variants
+            let (s, index): (&Struct<dyn Serialize>, usize) = variants
                 .iter()
                 .enumerate()
                 .find_map(|(index, (id, s))| {
@@ -98,9 +107,9 @@ pub fn serialize_type<S: Serializer>(ty: Type, bytes: &[u8], ser: S) -> Result<S
                 }
             }
         }
-        Type::Bool => ser.serialize_bool(bytes[0] != 0),
-        Type::Char => ser.serialize_char(unsafe { read(bytes) }),
-        Type::Int { signed, width } => match width {
+        TypeInfo::Bool => ser.serialize_bool(bytes[0] != 0),
+        TypeInfo::Char => ser.serialize_char(unsafe { read(bytes) }),
+        TypeInfo::Int { signed, width } => match width {
             IntWidth::Eight => {
                 if signed {
                     ser.serialize_i8(bytes[0] as i8)
@@ -137,26 +146,28 @@ pub fn serialize_type<S: Serializer>(ty: Type, bytes: &[u8], ser: S) -> Result<S
                 }
             }
         },
-        Type::Float(width) => match width {
+        TypeInfo::Float(width) => match width {
             FloatWidth::Single => ser.serialize_f32(unsafe { read(bytes) }),
             FloatWidth::Double => ser.serialize_f64(unsafe { read(bytes) }),
         },
-        Type::Pointer(at) => match at {
-            Type::Str => ser.serialize_str(unsafe { read(bytes) }),
-            Type::Slice(ty) => {
+        TypeInfo::Pointer(at) => match at.info {
+            TypeInfo::Str => ser.serialize_str(unsafe { read(bytes) }),
+            TypeInfo::Slice(ty) => {
                 let slice = unsafe { read::<&[u8]>(bytes) };
                 ser.collect_seq(
                     slice
-                        .chunks_exact(ty.size().unwrap())
+                        .chunks_exact(ty.info.size().unwrap())
                         .map(|bytes| RawSerdeAny { bytes, ty }),
                 )
             }
-            ty => {
-                let bytes = unsafe { std::slice::from_raw_parts(read(bytes), ty.size().unwrap()) };
-                serialize_type(*ty, bytes, ser)
+            _ => {
+                let bytes =
+                    unsafe { std::slice::from_raw_parts(read(bytes), at.info.size().unwrap()) };
+                serialize_type(*at, bytes, ser)
             }
         },
-        Type::Slice(_) | Type::Str => panic!("unsized"),
+        TypeInfo::Slice(_) | TypeInfo::Str => panic!("unsized"),
+        TypeInfo::Other => panic!("TypeInfo::Other"),
     }
 }
 

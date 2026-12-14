@@ -1,12 +1,11 @@
 use crate::{Field, Type};
-use serde::Serialize;
 
 mod ser;
 pub use ser::serialize;
 
 pub struct SerdeAny<T>(pub T);
 
-impl<T: 'static> Serialize for SerdeAny<T> {
+impl<T: 'static> serde::Serialize for SerdeAny<T> {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
         S: serde::Serializer,
@@ -15,21 +14,21 @@ impl<T: 'static> Serialize for SerdeAny<T> {
     }
 }
 
-struct RawSerdeAny<'a> {
+struct RawSerdeAny<'a, Dyn: ?Sized + 'static> {
     bytes: &'a [u8],
-    ty: &'a Type,
+    ty: &'a Type<Dyn>,
 }
 
-impl<'a> RawSerdeAny<'a> {
-    fn new(field: &'a Field, parent: &'a [u8]) -> Self {
+impl<'a, Dyn: ?Sized> RawSerdeAny<'a, Dyn> {
+    fn new(field: &'a Field<Dyn>, parent: &'a [u8]) -> Self {
         Self {
-            bytes: &parent[field.offset..field.offset + field.ty.size().unwrap()],
+            bytes: &parent[field.offset..field.offset + field.ty.info.size().unwrap()],
             ty: &field.ty,
         }
     }
 }
 
-impl Serialize for RawSerdeAny<'_> {
+impl serde::Serialize for RawSerdeAny<'_, dyn erased_serde::Serialize> {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
         S: serde::Serializer,

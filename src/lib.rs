@@ -46,6 +46,7 @@ pub enum TypeInfo<Dyn: ?Sized + 'static> {
     Float(FloatWidth),
     Str,
     Pointer(&'static Type<Dyn>),
+    Other,
 }
 
 #[derive_where(PartialEq, Eq, Clone, Copy, Debug)]
@@ -111,7 +112,12 @@ fn type_of_id<'a, Dyn: TryAsDynCompatible<'a> + ?Sized>(id: TypeId) -> Type<Dyn>
         TypeKind::Reference | TypeKind::Pointer => {
             TypeInfo::Pointer(make_global(type_of_id(id.points_to().unwrap())))
         }
-        _ => panic!("unsupported type"),
+        TypeKind::DynTrait => panic!("unsupported type: trait object"),
+        TypeKind::Union => panic!("unsupported type: union"),
+        TypeKind::FnPtr => panic!("unsupported type: function pointer"),
+        TypeKind::Never => panic!("unsupported type: never"),
+        TypeKind::Other => TypeInfo::Other,
+        _ => panic!("unsupported type: other"),
     };
     Type { vtable, info }
 }
@@ -202,7 +208,7 @@ impl<Dyn: ?Sized> TypeInfo<Dyn> {
             Self::Int { width, .. } => Some(width as usize),
             Self::Float(width) => Some(width as usize),
             Self::Pointer(at) => Some(size_of::<usize>() * (1 + at.info.size().is_none() as usize)),
-            Self::Slice(_) | Self::Str => None,
+            Self::Slice(_) | Self::Str | Self::Other => None,
         }
     }
 }
