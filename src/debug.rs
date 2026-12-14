@@ -72,7 +72,7 @@ fn debug_type(ty: Type<dyn Debug>, bytes: &[u8], f: &mut Formatter<'_>) -> Resul
             )
         }
         TypeInfo::Bool => unsafe { read::<bool>(bytes) }.fmt(f),
-        TypeInfo::Char => unsafe { read::<bool>(bytes) }.fmt(f),
+        TypeInfo::Char => unsafe { read::<char>(bytes) }.fmt(f),
         TypeInfo::Int { signed, width } => match width {
             IntWidth::Eight => {
                 if signed {
