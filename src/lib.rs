@@ -30,8 +30,6 @@ pub struct Type<Dyn: ?Sized + 'static> {
     pub info: TypeInfo<Dyn>,
     /// If the type implements the trait represented by `Dyn`, this will contain its vtable.
     pub vtable: Option<DynMetadata<Dyn>>,
-    // TODO:
-    // pub non_exhaustive: bool
 }
 
 #[allow(unpredictable_function_pointer_comparisons)]

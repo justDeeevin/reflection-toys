@@ -1,7 +1,10 @@
+use serde_json::ser::PrettyFormatter;
+mod test;
+
 fn main() {
     reflection_toys::serde::serialize(
-        &String::from("droddyrox"),
-        &mut serde_json::Serializer::new(std::io::stdout()),
+        &test::Test::default(),
+        &mut serde_json::Serializer::with_formatter(std::io::stdout(), PrettyFormatter::default()),
     )
     .unwrap();
 }
