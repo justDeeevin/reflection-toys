@@ -17,7 +17,10 @@ use std::{
     ptr::{DynMetadata, Pointee, Thin},
 };
 
+pub mod debug;
 pub mod serde;
+
+pub use debug::debug;
 
 #[derive_where(Clone, Copy, Debug)]
 /// Runtime type reflection.
@@ -27,6 +30,8 @@ pub struct Type<Dyn: ?Sized + 'static> {
     pub info: TypeInfo<Dyn>,
     /// If the type implements the trait represented by `Dyn`, this will contain its vtable.
     pub vtable: Option<DynMetadata<Dyn>>,
+    // TODO:
+    // pub non_exhaustive: bool
 }
 
 #[allow(unpredictable_function_pointer_comparisons)]
@@ -297,4 +302,8 @@ pub enum IntWidth {
 pub enum FloatWidth {
     Single = 4,
     Double = 8,
+}
+
+unsafe fn read<T: Copy>(bytes: &[u8]) -> T {
+    unsafe { *(bytes.as_ptr() as *const _) }
 }

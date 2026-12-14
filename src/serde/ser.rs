@@ -7,7 +7,7 @@ use erased_serde::Serialize;
 pub fn serialize<T: 'static, S: Serializer>(v: &T, s: S) -> Result<S::Ok, S::Error> {
     serialize_type(
         Type::of::<T>(),
-        unsafe { std::slice::from_raw_parts(v as *const _ as *const u8, size_of::<T>()) },
+        unsafe { std::slice::from_raw_parts(v as *const _ as *const _, size_of::<T>()) },
         s,
     )
 }
@@ -152,25 +152,18 @@ pub fn serialize_type<S: Serializer>(
         },
         TypeInfo::Pointer(at) => match at.info {
             TypeInfo::Str => ser.serialize_str(unsafe { read(bytes) }),
-            TypeInfo::Slice(ty) => {
-                let slice = unsafe { read::<&[u8]>(bytes) };
-                ser.collect_seq(
-                    slice
-                        .chunks_exact(ty.info.size().unwrap())
-                        .map(|bytes| RawSerdeAny { bytes, ty }),
-                )
-            }
-            _ => {
-                let bytes =
-                    unsafe { std::slice::from_raw_parts(read(bytes), at.info.size().unwrap()) };
-                serialize_type(*at, bytes, ser)
-            }
+            TypeInfo::Slice(ty) => ser.collect_seq(
+                unsafe { read::<&[u8]>(bytes) }
+                    .chunks_exact(ty.info.size().unwrap())
+                    .map(|bytes| RawSerdeAny { bytes, ty }),
+            ),
+            _ => serialize_type(
+                *at,
+                unsafe { std::slice::from_raw_parts(read(bytes), at.info.size().unwrap()) },
+                ser,
+            ),
         },
         TypeInfo::Slice(_) | TypeInfo::Str => panic!("unsized"),
         TypeInfo::Other => panic!("TypeInfo::Other"),
     }
-}
-
-unsafe fn read<T: Copy>(bytes: &[u8]) -> T {
-    unsafe { *(bytes.as_ptr() as *const _) }
 }
