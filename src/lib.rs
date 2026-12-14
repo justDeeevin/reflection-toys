@@ -14,7 +14,7 @@ use derive_where::derive_where;
 use std::{
     any::{TryAsDynCompatible, TypeId},
     mem::type_info::{FieldId, TypeKind, VariantId},
-    ptr::DynMetadata,
+    ptr::{DynMetadata, Pointee, Thin},
 };
 
 pub mod serde;
@@ -211,9 +211,19 @@ impl<Dyn: ?Sized> TypeInfo<Dyn> {
     }
 }
 
-impl<'a, Dyn: TryAsDynCompatible<'a> + ?Sized> Type<Dyn> {
-    pub const fn of<T: 'static>() -> Self {
+impl<Dyn: ?Sized> Type<Dyn> {
+    pub const fn of<'a, T: 'static>() -> Self
+    where
+        Dyn: TryAsDynCompatible<'a>,
+    {
         const { type_of_id::<Dyn>(TypeId::of::<T>()) }
+    }
+
+    pub fn trait_object(&self, ptr: *const impl Thin) -> Option<*const Dyn>
+    where
+        Dyn: Pointee<Metadata = DynMetadata<Dyn>>,
+    {
+        Some(std::ptr::from_raw_parts(ptr, self.vtable?))
     }
 }
 

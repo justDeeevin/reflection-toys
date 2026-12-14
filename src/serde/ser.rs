@@ -16,9 +16,8 @@ pub fn serialize_type<S: Serializer>(
     bytes: &[u8],
     ser: S,
 ) -> Result<S::Ok, S::Error> {
-    if let Some(vtable) = ty.vtable {
-        return unsafe { &*std::ptr::from_raw_parts::<dyn Serialize>(bytes.as_ptr(), vtable) }
-            .serialize(ser);
+    if let Some(object) = ty.trait_object(bytes.as_ptr()) {
+        return unsafe { &*object }.serialize(ser);
     }
     match ty.info {
         TypeInfo::Tuple(items) => {
