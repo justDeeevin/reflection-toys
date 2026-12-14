@@ -5,27 +5,36 @@
     const_cmp,
     rustc_attrs,
     freeze,
-    type_info
+    type_info,
+    try_as_dyn,
+    ptr_metadata
 )]
 
+use derive_where::derive_where;
 use std::{
-    any::TypeId,
+    any::{TryAsDynCompatible, TypeId},
     mem::type_info::{FieldId, TypeKind, VariantId},
+    ptr::DynMetadata,
 };
 
 pub mod serde;
 
-// TODO: custom behavior
+#[derive_where(PartialEq, Eq, Clone, Copy, Debug)]
+pub struct Type<Dyn: ?Sized + 'static> {
+    pub info: TypeInfo<Dyn>,
+    pub vtable: Option<DynMetadata<Dyn>>,
+}
+
 #[allow(unpredictable_function_pointer_comparisons)]
-#[derive(PartialEq, Eq, Clone, Copy, Debug)]
-pub enum Type {
-    Tuple(&'static [Field]),
-    Array(&'static Self, usize),
-    Slice(&'static Self),
-    Struct(Struct),
+#[derive_where(PartialEq, Eq, Clone, Copy, Debug)]
+pub enum TypeInfo<Dyn: ?Sized + 'static> {
+    Tuple(&'static [Field<Dyn>]),
+    Array(&'static Type<Dyn>, usize),
+    Slice(&'static Type<Dyn>),
+    Struct(Struct<Dyn>),
     Enum {
         name: &'static str,
-        variants: &'static [(VariantId, Struct)],
+        variants: &'static [(VariantId, Struct<Dyn>)],
         getter: unsafe fn(*const ()) -> VariantId,
     },
     Bool,
@@ -36,13 +45,13 @@ pub enum Type {
     },
     Float(FloatWidth),
     Str,
-    Pointer(&'static Self),
+    Pointer(&'static Type<Dyn>),
 }
 
-#[derive(PartialEq, Eq, Clone, Copy, Debug)]
-pub struct Struct {
+#[derive_where(PartialEq, Eq, Clone, Copy, Debug)]
+pub struct Struct<Dyn: ?Sized + 'static> {
     pub name: &'static str,
-    pub fields: Fields,
+    pub fields: Fields<Dyn>,
 }
 
 #[rustc_comptime]
@@ -51,15 +60,20 @@ fn make_global<T: std::marker::Freeze>(v: T) -> &'static T {
 }
 
 #[rustc_comptime]
-fn type_of_id(id: TypeId) -> Type {
-    match id.info() {
-        TypeKind::Tuple => Type::Tuple(unnamed_fields(id, 0)),
-        TypeKind::Array => Type::Array(
+fn type_of_id<'a, Dyn: TryAsDynCompatible<'a> + ?Sized>(id: TypeId) -> Type<Dyn> {
+    let vtable = if let Some(t) = id.trait_info_of::<Dyn>() {
+        Some(t.get_vtable())
+    } else {
+        None
+    };
+    let info = match id.info() {
+        TypeKind::Tuple => TypeInfo::Tuple(unnamed_fields(id, 0)),
+        TypeKind::Array => TypeInfo::Array(
             make_global(type_of_id(id.element_ty().unwrap())),
             id.array_len(),
         ),
-        TypeKind::Slice => Type::Slice(make_global(type_of_id(id.element_ty().unwrap()))),
-        TypeKind::Struct => Type::Struct(fields(id, 0)),
+        TypeKind::Slice => TypeInfo::Slice(make_global(type_of_id(id.element_ty().unwrap()))),
+        TypeKind::Struct => TypeInfo::Struct(fields(id, 0)),
         TypeKind::Enum => {
             let mut variants = Vec::with_capacity(id.variants());
             let mut index = 0;
@@ -67,15 +81,15 @@ fn type_of_id(id: TypeId) -> Type {
                 variants.push((id.variant(index), fields(id, index)));
                 index += 1;
             }
-            Type::Enum {
+            TypeInfo::Enum {
                 name: id.name(),
                 variants: variants.const_make_global(),
                 getter: id.variant_getter(),
             }
         }
-        TypeKind::Bool => Type::Bool,
-        TypeKind::Char => Type::Char,
-        TypeKind::Int => Type::Int {
+        TypeKind::Bool => TypeInfo::Bool,
+        TypeKind::Char => TypeInfo::Char,
+        TypeKind::Int => TypeInfo::Int {
             signed: id.is_signed(),
             width: match id.size() {
                 Some(1) => IntWidth::Eight,
@@ -86,50 +100,57 @@ fn type_of_id(id: TypeId) -> Type {
                 _ => panic!("bad int size"),
             },
         },
-        TypeKind::Float => Type::Float(match id.size() {
+        TypeKind::Float => TypeInfo::Float(match id.size() {
             Some(2) => panic!("f16 is unsupported"),
             Some(4) => FloatWidth::Single,
             Some(8) => FloatWidth::Double,
             Some(16) => panic!("f128 is unsupported"),
             _ => panic!("bad float size"),
         }),
-        TypeKind::Str => Type::Str,
+        TypeKind::Str => TypeInfo::Str,
         TypeKind::Reference | TypeKind::Pointer => {
-            Type::Pointer(make_global(type_of_id(id.points_to().unwrap())))
+            TypeInfo::Pointer(make_global(type_of_id(id.points_to().unwrap())))
         }
         _ => panic!("unsupported type"),
-    }
+    };
+    Type { vtable, info }
 }
 
 #[rustc_comptime]
-fn unnamed_fields(id: TypeId, variant: usize) -> &'static [Field] {
+fn unnamed_fields<'a, Dyn: TryAsDynCompatible<'a> + ?Sized>(
+    id: TypeId,
+    variant: usize,
+) -> &'static [Field<Dyn>] {
     let mut fields = Vec::with_capacity(id.fields(variant));
     let mut index = 0;
     while index < id.fields(0) {
-        fields.push(mkfield(id.field(variant, index)));
+        fields.push(mkfield::<Dyn>(id.field(variant, index)));
         index += 1;
     }
     fields.const_make_global()
 }
 
 #[rustc_comptime]
-fn named_fields(id: TypeId, variant: usize) -> &'static [(&'static str, Field)] {
+fn named_fields<'a, Dyn: TryAsDynCompatible<'a> + ?Sized>(
+    id: TypeId,
+    variant: usize,
+) -> &'static [(&'static str, Field<Dyn>)] {
     let mut fields = Vec::with_capacity(id.fields(variant));
     let mut index = 0;
     while index < id.fields(0) {
         let field = id.field(variant, index);
-        fields.push((field.name(), mkfield(field)));
+        fields.push((field.name(), mkfield::<Dyn>(field)));
         index += 1;
     }
     fields.const_make_global()
 }
 
 #[rustc_comptime]
-fn fields(id: TypeId, variant: usize) -> Struct {
+fn fields<'a, Dyn: TryAsDynCompatible<'a> + ?Sized>(id: TypeId, variant: usize) -> Struct<Dyn> {
     let fields = if id.fields(variant) == 0 {
         Fields::Unnamed(&[])
     } else if id.field(variant, 0).name() == "0" {
-        Fields::Unnamed(unnamed_fields(id, variant))
+        Fields::Unnamed(unnamed_fields::<Dyn>(id, variant))
     } else {
         Fields::Named(named_fields(id, variant))
     };
@@ -139,12 +160,8 @@ fn fields(id: TypeId, variant: usize) -> Struct {
     }
 }
 
-impl Type {
-    pub const UNIT: Type = Type::Tuple(&[]);
-
-    pub const fn of<T: 'static>() -> Self {
-        const { type_of_id(TypeId::of::<T>()) }
-    }
+impl<Dyn: ?Sized> TypeInfo<Dyn> {
+    pub const UNIT: Self = TypeInfo::Tuple(&[]);
 
     pub const fn size(self) -> Option<usize> {
         match self {
@@ -152,18 +169,18 @@ impl Type {
                 let mut out = 0;
                 let mut i = 0;
                 while i < items.len() {
-                    out += items[i].ty.size().unwrap();
+                    out += items[i].ty.info.size().unwrap();
                     i += 1;
                 }
                 Some(out)
             }
-            Self::Array(element, len) => Some(len * element.size().unwrap()),
+            Self::Array(element, len) => Some(len * element.info.size().unwrap()),
             Self::Struct(s) => {
                 let types = s.fields.types();
                 let mut out = 0;
                 let mut i = 0;
                 while i < types.len() {
-                    out += types[i].size().unwrap();
+                    out += types[i].info.size().unwrap();
                     i += 1;
                 }
                 Some(out)
@@ -184,34 +201,40 @@ impl Type {
             Self::Char => Some(size_of::<char>()),
             Self::Int { width, .. } => Some(width as usize),
             Self::Float(width) => Some(width as usize),
-            Self::Pointer(at) => Some(size_of::<usize>() * (1 + at.size().is_none() as usize)),
+            Self::Pointer(at) => Some(size_of::<usize>() * (1 + at.info.size().is_none() as usize)),
             Self::Slice(_) | Self::Str => None,
         }
     }
 }
 
-#[derive(PartialEq, Eq, Clone, Copy, Debug)]
-pub enum Fields {
-    Named(&'static [(&'static str, Field)]),
-    Unnamed(&'static [Field]),
+impl<'a, Dyn: TryAsDynCompatible<'a> + ?Sized> Type<Dyn> {
+    pub const fn of<T: 'static>() -> Self {
+        const { type_of_id::<Dyn>(TypeId::of::<T>()) }
+    }
 }
 
-#[derive(PartialEq, Eq, Clone, Copy, Debug)]
-pub struct Field {
-    pub ty: Type,
+#[derive_where(PartialEq, Eq, Clone, Copy, Debug)]
+pub enum Fields<Dyn: ?Sized + 'static> {
+    Named(&'static [(&'static str, Field<Dyn>)]),
+    Unnamed(&'static [Field<Dyn>]),
+}
+
+#[derive_where(PartialEq, Eq, Clone, Copy, Debug)]
+pub struct Field<Dyn: ?Sized + 'static> {
+    pub ty: Type<Dyn>,
     pub offset: usize,
 }
 
 #[rustc_comptime]
-fn mkfield(id: FieldId) -> Field {
+fn mkfield<'a, Dyn: TryAsDynCompatible<'a> + ?Sized>(id: FieldId) -> Field<Dyn> {
     Field {
-        ty: type_of_id(id.type_id()),
+        ty: type_of_id::<Dyn>(id.type_id()),
         offset: id.offset(),
     }
 }
 
-impl Fields {
-    const fn types(self) -> &'static [Type] {
+impl<Dyn: ?Sized> Fields<Dyn> {
+    const fn types(self) -> &'static [Type<Dyn>] {
         match self {
             Self::Named(fields) => {
                 let mut out = Vec::with_capacity(fields.len());
