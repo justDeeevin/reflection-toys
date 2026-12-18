@@ -52,11 +52,11 @@ fn debug_type(ty: Type<dyn Debug>, bytes: &[u8], f: &mut Formatter<'_>) -> Resul
             }
             tuple.finish()
         }
-        TypeInfo::Array(ty, len) => f
+        TypeInfo::Array(ty, _) => f
             .debug_list()
             .entries(
                 bytes
-                    .chunks_exact(len)
+                    .chunks_exact(ty.info.size().unwrap())
                     .map(|bytes| RawDebugAny { bytes, ty }),
             )
             .finish(),
