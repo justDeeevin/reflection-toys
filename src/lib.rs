@@ -43,6 +43,7 @@ pub enum TypeInfo<Dyn: ?Sized + 'static = dyn Empty> {
     Slice(&'static Type<Dyn>),
     Struct(Struct<Dyn>),
     Enum {
+        size: Option<usize>,
         name: &'static str,
         /// Contains `VariantId`s so you can get the reflection info of an instance of the enum with
         /// a linear search.
@@ -99,6 +100,7 @@ fn type_of_id<'a, Dyn: TryAsDynCompatible<'a> + ?Sized>(id: TypeId) -> Type<Dyn>
                 index += 1;
             }
             TypeInfo::Enum {
+                size: id.size(),
                 name: id.name(),
                 variants: variants.const_make_global(),
                 getter: id.variant_getter(),
@@ -145,7 +147,7 @@ fn unnamed_fields<'a, Dyn: TryAsDynCompatible<'a> + ?Sized>(
 ) -> &'static [Field<Dyn>] {
     let mut fields = Vec::with_capacity(id.fields(variant));
     let mut index = 0;
-    while index < id.fields(0) {
+    while index < id.fields(variant) {
         fields.push(mkfield::<Dyn>(id.field(variant, index)));
         index += 1;
     }
@@ -159,7 +161,7 @@ fn named_fields<'a, Dyn: TryAsDynCompatible<'a> + ?Sized>(
 ) -> &'static [(&'static str, Field<Dyn>)] {
     let mut fields = Vec::with_capacity(id.fields(variant));
     let mut index = 0;
-    while index < id.fields(0) {
+    while index < id.fields(variant) {
         let field = id.field(variant, index);
         fields.push((field.name(), mkfield::<Dyn>(field)));
         index += 1;
@@ -176,10 +178,12 @@ fn fields<'a, Dyn: TryAsDynCompatible<'a> + ?Sized>(id: TypeId, variant: usize) 
     } else {
         Fields::Named(named_fields(id, variant))
     };
-    Struct {
-        name: id.name(),
-        fields,
-    }
+    let name = if matches!(id.info(), TypeKind::Enum) {
+        id.variant(variant).name()
+    } else {
+        id.name()
+    };
+    Struct { name, fields }
 }
 
 impl<Dyn: ?Sized> TypeInfo<Dyn> {
@@ -205,18 +209,7 @@ impl<Dyn: ?Sized> TypeInfo<Dyn> {
                 }
                 Some(out)
             }
-            Self::Enum { variants, .. } => {
-                let mut out = 0;
-                let mut i = 0;
-                while i < variants.len() {
-                    let size = Self::Struct(variants[i].1).size().unwrap();
-                    if size > out {
-                        out = size;
-                    }
-                    i += 1;
-                }
-                Some(out)
-            }
+            Self::Enum { size, .. } => size,
             Self::Bool => Some(size_of::<bool>()),
             Self::Char => Some(size_of::<char>()),
             Self::Int { width, .. } => Some(width as usize),

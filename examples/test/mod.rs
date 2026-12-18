@@ -1,7 +1,7 @@
 pub struct Test {
     tuple: (u8, i8),
-    array: [f32; 2],
-    slice: &'static [char],
+    array: [Enum; 4],
+    slice: &'static [f32],
     str: &'static str,
     ptr: &'static Unit,
     newtype: Newtype,
@@ -12,17 +12,22 @@ impl Default for Test {
     fn default() -> Self {
         Self {
             tuple: (1, 2),
-            array: [3.0, 4.0],
-            slice: &['5', '6'],
+            array: [
+                Enum::Unit,
+                Enum::Newtype(true),
+                Enum::Tuple(3, 4),
+                Enum::Struct { one: 5, two: 6 },
+            ],
+            slice: &[7.0, 8.0],
             str: "droddyrox",
             ptr: &Unit,
-            newtype: Newtype(()),
-            tuple_struct: Tuple(7, 8),
+            newtype: Newtype('9'),
+            tuple_struct: Tuple(10, 11),
         }
     }
 }
 
-struct Newtype(());
+struct Newtype(char);
 
 struct Tuple(u64, i64);
 

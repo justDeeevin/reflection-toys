@@ -69,6 +69,7 @@ pub fn serialize_type<S: Serializer>(
             name,
             variants,
             getter,
+            ..
         } => {
             let variant = unsafe { getter(bytes.as_ptr() as *const _) };
             // type annotation for rust-analyzer
