@@ -136,20 +136,20 @@ fn debug_type(ty: Type<dyn Debug>, bytes: &[u8], f: &mut Formatter<'_>) -> Resul
 }
 
 fn debug_struct(s: Struct<dyn Debug>, bytes: &[u8], f: &mut Formatter<'_>) -> Result {
-    let mut f = f.debug_struct(s.name);
-
     match s.fields {
         Fields::Named(fields) => {
+            let mut f = f.debug_struct(s.name);
             for field in fields {
                 f.field(field.0, &RawDebugAny::new(&field.1, bytes));
             }
+            f.finish()
         }
         Fields::Unnamed(fields) => {
-            for (index, field) in fields.iter().enumerate() {
-                f.field(&index.to_string(), &RawDebugAny::new(field, bytes));
+            let mut f = f.debug_tuple(s.name);
+            for field in fields {
+                f.field(&RawDebugAny::new(field, bytes));
             }
+            f.finish()
         }
     }
-
-    f.finish()
 }
